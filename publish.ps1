@@ -61,8 +61,11 @@ try {
         $previous[$name] = [Environment]::GetEnvironmentVariable($name)
         [Environment]::SetEnvironmentVariable($name, $settings[$name])
     }
-    Invoke-ReportGit init -q
     $heads = @(Invoke-ReportGit ls-remote --heads $url)
+    # Match the remote before fetching. An existing main can have 40- or 64-digit object IDs.
+    $format = 'sha1'
+    if ($heads.Count -and $heads[0] -match '^[0-9a-f]{64}\s') { $format = 'sha256' }
+    Invoke-ReportGit init -q "--object-format=$format"
     $parent = @()
     if ($heads.Count) {
         if (-not ($heads -match '\srefs/heads/main$')) { throw 'Repository has no main branch.' }

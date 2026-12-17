@@ -61,6 +61,21 @@ class Publish(unittest.TestCase):
         self.assertIn("published", self.publish())
         self.assertEqual(self.remote_git("rev-list","--count","main"), "2")
 
+    def test_sha256_remote_with_existing_main(self):
+        self.remote = self.root / 'remote256.git'
+        self.env['GIT_CONFIG_KEY_0'] = f"url.{self.remote.as_uri()}.insteadOf"
+        self.git('init', '-q', '--bare', '--object-format=sha256', '-b', 'main', self.remote)
+        # Seed an independently initialized SHA-256 repo before invoking the agent.
+        self.git('init', '-q', '--object-format=sha256', '-b', 'main')
+        self.git('-c','user.name=Test','-c','user.email=test@example.invalid',
+                 'commit','--allow-empty','-qm','seed')
+        self.git('push','-q',URL,'main')
+        self.publish()
+        main = self.remote_git('rev-parse','main')
+        self.assertEqual(len(main),64)
+        self.assertIn(main,self.publish())
+        self.assertEqual(json.loads(self.remote_git('show','main:results/windows.json')), self.values)
+
     def test_publish_does_not_use_private_git_author_or_clock_offset(self):
         settings = {'author.name':'Private', 'committer.name':'Private2',
                     'author.email':'personal@example.org', 'committer.email':'private@example.org'}
