@@ -1,0 +1,4 @@
+interface:
+  display_name: "孔系与电机接口"
+  short_description: "按局部坐标复核法兰、孔组、定位销、夹紧层和螺钉配对"
+  default_prompt: "使用 $sw-interfaces，按局部坐标复核法兰、孔组、定位销、夹紧层和螺钉配对。"

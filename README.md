@@ -1,4 +1,45 @@
-# SOLIDWORK Agent · Windows 环境检查与回传
+# SOLIDWORK Agent
+
+## 机械臂建模与复核 Agent
+
+按机型、关节、孔号或错误现象检索 B601-RS 与 OpenArm 2.0 的学习记录。Agent 为建模和独立复核提供不同的任务上下文。启动和检索只需 Python 3.10 及以上版本的标准库，无需安装 SOLIDWORKS。
+
+**[离线决策页](arm_agent/decisions.html)** · [案例表 CSV](arm_agent/cases.csv) · [决策树](arm_agent/library/decision-tree.json) · [检索索引](arm_agent/library/decision-index.json) · [案例库](arm_agent/library/cases.json) · [四份技能](arm_agent/library/skills)
+
+下载或克隆本仓库后，用浏览器打开 `arm_agent/decisions.html`。输入 `J1_out_01 触底`、`DM8009P 同心孔` 或 `warn=32`，查看正确对照、错误原因、修复步骤和复测条件。
+
+### 命令行
+
+在仓库根目录运行。Windows 可将 `python3` 换成 `py.exe -3`。
+
+```bash
+python3 -I -X utf8 -B agent.py check
+python3 -I -X utf8 -B agent.py context "从二维图重建 B601-RS" --mode build
+python3 -I -X utf8 -B agent.py context "OpenArm 的 L4 电机接口最小间隙" --mode review
+python3 -I -X utf8 -B agent.py find "触底" --case openarm --joint R4
+python3 -I -X utf8 -B agent.py show b601.J1.out.01.bottom
+```
+
+`context -` 从标准输入接收任务，`--json` 输出结构化结果。建模时指定 `--mode build`，只返回用途、检查前提和适用技能。由调用方另外提供二维图纸和参数，保持一个 CAD 写入端。请将复盘数据与建模输入隔离。命令行的模式选择不能取代文件访问控制。此入口不会自行连接主机、操作 CAD 或上传文件。
+
+### 自动加载与恢复
+
+每次启动都会校验并加载决策树、案例库、检索索引和四份技能。缺项从 [本地恢复包](arm_agent/seed.zip) 补齐。手动修改的文件会保留，程序改用校验通过的内存副本并报告冲突。在 `arm_agent/settings.json` 中配置 `{"disabled_skills":["sw-motion"]}` 可禁用指定技能。缺少可信来源或所需技能被禁用时，相关任务会停止。
+
+| 技能 | 用途 |
+| --- | --- |
+| [sw-evidence](arm_agent/library/skills/sw-evidence/SKILL.md) | 核对部件用途、二维依据、版本和验收范围 |
+| [sw-interfaces](arm_agent/library/skills/sw-interfaces/SKILL.md) | 检查螺孔、定位孔、法兰与盲孔配对 |
+| [sw-motion](arm_agent/library/skills/sw-motion/SKILL.md) | 检查插拔间隙、装入顺序与运动干涉 |
+| [sw-native-rebuild](arm_agent/library/skills/sw-native-rebuild/SKILL.md) | 指导原生重建、会话隔离和异目录重开核对 |
+
+### 公开数据范围
+
+34 个决策节点共收录 688 条正确记录和 1,603 条错误或拦截情景。其中 1,496 条为离线逐孔注错，错误总数不能代表设备故障次数。数据包含尺寸、测量值和诊断摘要。原始证据路径、装配文件名及摘要用于标识来源，原始日志、三维模型和建模配方未随仓库发布。结果仅用于名义几何学习，未验证实物互换、制造、负载或连续多轴运动。
+
+运行 `python3 -B -m unittest discover -s tests -v` 可在隔离的临时目录验证恢复、禁用、建模与复盘路由。
+
+## Windows 环境检查与回传
 
 Windows 上的 Agent 运行一次命令，即可检查 SSH、Codex 和 CAD 的本机状态，并将八项结果提交到本仓库。两台电脑能分别访问 GitHub 时，回传不依赖它们之间的 SSH 连接。
 

@@ -1,0 +1,4 @@
+# Local CAD projects, run outputs, and per-user preferences
+/learning/
+/arm_agent/settings.json
+__pycache__/

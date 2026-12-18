@@ -1,0 +1,4 @@
+interface:
+  display_name: "原生重建与读回"
+  short_description: "隔离建模会话，用原生草图重建并核对异目录重开和读回结果"
+  default_prompt: "使用 $sw-native-rebuild，隔离建模会话，用原生草图重建并核对异目录重开和读回结果。"

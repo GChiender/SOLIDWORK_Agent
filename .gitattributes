@@ -1,0 +1,6 @@
+# The startup check hashes exact bytes, including line endings.
+/agent.py text eol=lf
+/arm_agent/library/** text eol=lf
+/arm_agent/seed.zip binary
+/arm_agent/decisions.html text eol=lf
+/arm_agent/cases.csv -text

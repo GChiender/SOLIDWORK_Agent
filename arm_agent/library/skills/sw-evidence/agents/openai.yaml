@@ -1,0 +1,4 @@
+interface:
+  display_name: "机械臂依据与版本"
+  short_description: "核对机械臂训练的用途、二维图来源、版本边界和验收回执"
+  default_prompt: "使用 $sw-evidence，核对机械臂训练的用途、二维图来源、版本边界和验收回执。"

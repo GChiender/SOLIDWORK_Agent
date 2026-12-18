@@ -1,0 +1,4 @@
+interface:
+  display_name: "运动与装入路径"
+  short_description: "核对支架避让、螺钉装入顺序、端口插拔和离散姿态干涉"
+  default_prompt: "使用 $sw-motion，核对支架避让、螺钉装入顺序、端口插拔和离散姿态干涉。"
