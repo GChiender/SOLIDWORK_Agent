@@ -1,0 +1,10 @@
+batch,home,motion_frames,blocked_examples,accepted_corrections,process,geometry_review
+controls,1,0,73,73,正常返回,核对原生记录
+cycle1,1,280,0,0,正常返回,核对原生记录
+legacy1,1,320,0,0,正常返回,核对原生记录
+legacy2,1,272,0,0,退出超时,独立核对完整记录
+legacy3,1,320,0,0,正常返回,核对原生记录
+legacy4,1,272,0,0,正常返回,核对原生记录
+legacy5,1,314,0,0,正常返回,核对原生记录
+product1,1,42,0,0,正常返回,核对原生记录
+tour1,1,1087,0,0,正常返回,核对原生记录

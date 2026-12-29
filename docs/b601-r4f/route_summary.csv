@@ -1,0 +1,79 @@
+id,name,segments,frames,end_at_home
+VIEW,展示与标定,7,42,True
+PICK,夹取,5,68,True
+TRANSFER,移送,5,73,True
+FOLD,折叠,5,64,True
+ROLL,转腕,5,75,True
+J1,全程与返回,3,40,True
+J2,全程与返回,5,46,True
+J3,全程与返回,5,38,True
+J4,全程与返回,3,24,True
+J5,全程与返回,3,24,True
+J6,全程与返回,3,48,True
+J7,全程与返回,2,46,True
+LOOP,折返,3,48,True
+TOUR,角点联动巡回,89,1087,True
+C00,往返  抬升 72 mm,2,20,True
+C01,往返  抬升 72 mm,2,20,True
+C02,往返  抬升 72 mm,2,20,True
+C03,往返  抬升 72 mm,2,20,True
+C04,往返  抬升 206 mm,2,14,True
+C05,往返  抬升 206 mm,2,14,True
+C06,往返  抬升 206 mm,2,14,True
+C07,往返  抬升 206 mm,2,14,True
+C08,往返  抬升 76 mm,2,22,True
+C09,往返  抬升 76 mm,2,22,True
+C10,往返  抬升 68 mm,2,22,True
+C11,往返  抬升 68 mm,2,22,True
+C12,往返,2,24,True
+C13,往返,2,24,True
+C14,往返,2,24,True
+C15,往返,2,24,True
+C16,往返  抬升 112 mm,2,16,True
+C17,往返  抬升 112 mm,2,16,True
+C18,往返  抬升 112 mm,2,16,True
+C19,往返  抬升 112 mm,2,16,True
+C20,往返,2,20,True
+C21,往返,2,20,True
+C22,往返,2,20,True
+C23,往返,2,20,True
+C24,往返  抬升 56 mm,2,20,True
+C25,往返  抬升 56 mm,2,20,True
+C26,往返  抬升 48 mm,2,20,True
+C27,往返  抬升 48 mm,2,20,True
+C28,往返  抬升 76 mm,2,12,True
+C29,往返  抬升 76 mm,2,12,True
+C30,往返  抬升 76 mm,2,12,True
+C31,往返  抬升 76 mm,2,12,True
+C32,往返  抬升 72 mm,2,20,True
+C33,往返  抬升 72 mm,2,20,True
+C34,往返  抬升 72 mm,2,20,True
+C35,往返  抬升 72 mm,2,20,True
+C36,往返  抬升 206 mm,2,14,True
+C37,往返  抬升 206 mm,2,14,True
+C38,往返  抬升 206 mm,2,14,True
+C39,往返  抬升 206 mm,2,14,True
+C40,往返  抬升 76 mm,2,22,True
+C41,往返  抬升 76 mm,2,22,True
+C42,往返  抬升 68 mm,2,22,True
+C43,往返  抬升 68 mm,2,22,True
+C44,往返,2,24,True
+C45,往返,2,24,True
+C46,往返,2,24,True
+C47,往返,2,24,True
+C48,往返  抬升 112 mm,2,16,True
+C49,往返  抬升 112 mm,2,16,True
+C50,往返  抬升 112 mm,2,16,True
+C51,往返  抬升 112 mm,2,16,True
+C52,往返,2,20,True
+C53,往返,2,20,True
+C54,往返,2,20,True
+C55,往返,2,20,True
+C56,往返  抬升 56 mm,2,20,True
+C57,往返  抬升 56 mm,2,20,True
+C58,往返  抬升 48 mm,2,20,True
+C59,往返  抬升 48 mm,2,20,True
+C60,往返  抬升 76 mm,2,12,True
+C61,往返  抬升 76 mm,2,12,True
+C62,往返  抬升 76 mm,2,12,True
+C63,往返  抬升 76 mm,2,12,True
