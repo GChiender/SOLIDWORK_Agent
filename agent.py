@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -44,6 +45,237 @@ def require(value, message):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+# Offline checks on already parsed, normalized observations. These functions
+# compare supplied observations only. They do not inspect a CAD file, verify
+# the provenance of the digests, or issue any manufacturing approval.
+def named(value):
+    return isinstance(value,str) and bool(value.strip())
+
+
+def digest_ok(value):
+    return named(value) and bool(re.fullmatch('[0-9a-f]{64}',value))
+
+
+def measured(value):
+    return type(value) in (float,int) and abs(value)<=sys.float_info.max and math.isfinite(value)
+
+
+def observations(row, key, size=None):
+    sequence = row.get(key)
+    require(isinstance(sequence,list) and sequence and all(isinstance(a,dict) for a in sequence),
+            '缺少逐项读数 '+key)
+    if size is not None:
+        require(len(sequence)==size, key+' 明细不全或计数不符')
+    return sequence
+
+
+def value_of(row, key, *, minimum=None, positive=False):
+    x = row.get(key)
+    require(measured(x) and (not positive or x>0) and (minimum is None or x>=minimum),
+            '缺少有效测量值 '+key)
+    return x
+
+
+def bore_table(samples, kind):
+    """Index an inward wall by global axis, labelled centre, radius and axial limits."""
+    faces, walls = set(),set()
+    for sample in samples:
+        axis, center, span = (sample.get(k) for k in ('axis','center_mm','span_mm'))
+        require(sample.get('wall')=='internal' and sample.get('basis')==kind,
+                '孔壁证据缺失，外壁、开边和截线拟合不能代替实测内壁')
+        require(axis in ('X','Y','Z') and isinstance(center,dict)
+                and set(center)==set('XYZ')-{axis} and all(measured(x) for x in center.values()),
+                '孔轴坐标须标明方向和另两个坐标名')
+        radius = value_of(sample,'radius_mm',positive=True)
+        require(isinstance(span,list) and len(span)==2 and all(measured(x) for x in span) and span[0]<span[1],
+                '孔段深度缺少有效的起止站位')
+        support = sample.get('support')
+        require(isinstance(support,list) and support and all(type(i) is int and i>=0 for i in support)
+                and len(set(support))==len(support) and faces.isdisjoint(support),
+                '孔壁证据缺面号或重复使用同一面')
+        faces.update(support)
+        key = (axis, tuple(sorted(center.items())), radius, tuple(span))
+        require(key not in walls,'同一孔壁重复登记')
+        walls.add(key)
+    return walls
+
+
+def inspect_bores(row,data):
+    joint = data['joint']
+    part,frame = row.get('component'),row.get('reference_frame')
+    require(named(part) and part.startswith(joint+'/') and named(part[len(joint)+1:]),
+            '待核孔段与关节实例不一致')
+    require(named(frame) and row.get('measured_frame')==frame,'孔轴坐标系不一致')
+    require(frame==data.get('frame'),'待核孔段与声明的部件坐标系不一致')
+    require(digest_ok(data['source'].get('sha256')),'缺少待核件摘要')
+    require(digest_ok(row.get('reference_sha256')) and row['reference_sha256']!=data['source']['sha256'],
+            '孔壁证据缺少独立的原件和待核件摘要')
+    n = row.get('expected')
+    require(type(n) is int and n>0,'待核孔段数无效')
+    src = bore_table(observations(row,'reference',n),'mesh_vertices')
+    measured_walls = bore_table(observations(row,'measured'),'step_cylinder')
+    missing, extra = src-measured_walls, measured_walls-src
+    if not missing and not extra:
+        return
+    def describe(key):
+        axis, center, radius, span = key
+        position = ' '.join(f'{k}={v}' for k,v in center)
+        return f'{axis}向 {position} R{radius} [{span[0]}, {span[1]}]'
+    if len(src)!=len(measured_walls):
+        fault = '孔壁缺项或多出'
+    elif {w[:3] for w in src}=={w[:3] for w in measured_walls}:
+        fault = '孔段深度不同'
+    else:
+        fault = '孔轴坐标或半径不同'
+    missing_text = '、'.join(describe(w) for w in sorted(missing)[:4])
+    extra_text = '、'.join(describe(w) for w in sorted(extra)[:4])
+    raise Unavailable(f'{part} {fault}，{len(src)} 段中 {len(src & measured_walls)} 段相符。'
+                      f'原件未匹配 {len(missing)} 段 {missing_text}。实测未匹配 {len(extra)} 段 {extra_text}')
+
+
+def inspect_sweep(row):
+    """Read a single-axis, two-rigid-group solid sweep. No solver or continuous-motion claim."""
+    require(digest_ok(row.get('axis_basis_sha256')),'缺少轴线与限位的依据')
+    require(value_of(row,'control_overlap_mm3',positive=True)>0 and
+            value_of(row,'control_touch_mm3')==0 and value_of(row,'control_touch_distance_mm')==0,
+            '相切和穿透对照未通过')
+    low,high,home=(value_of(row,k+'_rad') for k in ('lower','upper','home'))
+    grid=row.get('angles_rad')
+    require(isinstance(grid,list) and len(grid)>=3 and all(measured(x) for x in grid)
+            and grid[0]==low and grid[-1]==high and home in grid
+            and all(a<b for a,b in zip(grid,grid[1:])), '采样遗漏端点、零位或中间角度，或次序有误')
+    groups={}
+    for body in observations(row,'bodies'):
+        path=body.get('path')
+        require(named(path) and path.strip().casefold() not in groups and digest_ok(body.get('sha256'))
+                and body.get('group') in ('fixed','moving'),'实例不唯一、缺单件摘要或刚体分组有误')
+        groups[path.strip().casefold()]=body['group']
+    require(set(groups.values())=={'fixed','moving'},'需完整的固定端和活动端')
+    seen=set()
+    for pair in observations(row,'pairs',len(groups)*(len(groups)-1)//2):
+        paths=(pair.get('a'),pair.get('b'))
+        require(all(named(p) for p in paths),'缺少配对实例')
+        a,b=(p.strip().casefold() for p in paths)
+        key=tuple(sorted((a,b)))
+        require(a!=b and a in groups and b in groups and key not in seen,'有遗漏、未知或重复的零件对')
+        seen.add(key)
+        intent=pair.get('intent')
+        require(intent in ('free','touch','check_overlap'),'未区分自由间隙、预期接触和单查穿透')
+        expected=[home] if groups[a]==groups[b] else grid
+        for angle,obs in zip(expected,observations(pair,'samples',len(expected))):
+            require(value_of(obs,'angle_rad')==angle,'逐对姿态与采样表不符')
+            overlap=value_of(obs,'overlap_mm3',minimum=0)
+            gap=value_of(obs,'separation_mm',minimum=0)
+            label=f'{paths[0]} / {paths[1]} @ {angle} rad'
+            require(overlap==0,f'实体穿透 {label}，交叠 {overlap} mm³')
+            require(intent!='free' or gap>0,'自由间隙消失 '+label)
+            require(intent!='touch' or gap==0,f'预期接触却悬空 {label}，相距 {gap} mm')
+    require(type(row.get('penetrations',0)) is int and row.get('penetrations',0)==0,
+            '穿透总数与逐对结果不符')
+
+
+def structure_index(data, count):
+    """Instance paths have occurrence labels. Definition names alone discard repeated motors."""
+    def integer(n):
+        return type(n) is int and n>0
+
+    definitions=data.get('definitions')
+    require(isinstance(definitions,dict) and len(definitions)==count['definitions']
+            and all(named(k) and isinstance(v,dict) for k,v in definitions.items()),
+            '装配定义表缺项')
+    for part in definitions.values():
+        require(named(part.get('product')) and integer(part.get('solids')) and integer(part.get('faces')),
+                '末级产品名称、面数或实体数错误')
+    groups,children,parts,labels={},{},{},set()
+
+    def identity(item):
+        path=item.get('path')
+        require(isinstance(path,list) and path and all(named(k) for k in path),'装配实例路径不完整')
+        path=tuple(path)
+        require(path not in groups and path not in parts,'同一装配实例重复登记')
+        if len(path)>1:
+            parent=path[:-1]
+            children[parent]=children.get(parent,0)+1
+        return path
+
+    for item in observations(data,'groups',count['groups']):
+        path=identity(item)
+        require(named(item.get('product')) and integer(item.get('children')),'组名或直接子项数错误')
+        groups[path]=(item['product'],item['children'])
+    require(sum(len(k)==1 for k in groups)==1,'装配根不唯一')
+    occurrences={key:set() for key in definitions}
+    path_to_label,label_to_path={},{}
+    for item in observations(data,'instances',count['instances']):
+        path=identity(item)
+        key=item.get('definition')
+        tag=item.get('labels')
+        require(len(path)>1 and named(key) and key in definitions,'装配实例未指向已知定义')
+        require(isinstance(tag,list) and len(tag)==len(path) and all(integer(i) for i in tag)
+                and tuple(tag) not in labels,'真实实例标签路径遗漏或重复')
+        labels.add(tuple(tag))
+        for i in range(1,len(path)+1):
+            parent,identity_prefix=path[:i],tuple(tag[:i])
+            require(path_to_label.setdefault(parent,identity_prefix)==identity_prefix and
+                    label_to_path.setdefault(identity_prefix,parent)==parent,
+                    '装配实例父级路径与标签前缀未能一一对应')
+        occurrences[key].add(path)
+        part=definitions[key]
+        parts[path]=(part['product'],part['solids'],part['faces'])
+    require(all(occurrences.values()) and children=={k:v[1] for k,v in groups.items()},
+            '组层级、直接子项或引用覆盖不一致')
+    require(sum(d['solids'] for d in definitions.values())==count['definition_solids']
+            and sum(d[1] for d in parts.values())==count['installed_solids'],
+            '采购件的定义实体数和按安装次数展开的实体数不符')
+    # Definition identifiers are local to a reader. Compare their partitions of occurrence paths.
+    return groups,parts,{frozenset(paths) for paths in occurrences.values()}
+
+
+def compare_placements(source,actual,spec):
+    """Global 3x4 matrices, in rows. The last column is translation in millimetres."""
+    require(isinstance(spec,dict) and spec.get('frame')=='assembly' and spec.get('units')=='mm',
+            '安装位姿需在装配坐标系声明单位与读数精度')
+    dp=value_of(spec,'precision_mm',minimum=0)
+    dr=value_of(spec,'precision_rotation',minimum=0)
+
+    def matrix(row):
+        m=row.get('location')
+        require(isinstance(m,list) and len(m)==12 and all(measured(a) for a in m),
+                '安装位姿缺完整的三行四列全局变换')
+        x,y,z=m[:3],m[4:7],m[8:11]
+        # Reject mirrored, scaled and non-orthogonal frames even if both readers agree.
+        require(all(abs(math.hypot(*v)-1)<1e-7 for v in (x,y,z))
+                and all(abs(x[i-2]*y[i-1]-x[i-1]*y[i-2]-z[i])<1e-7 for i in range(3))
+                and abs(sum(a*b for a,b in zip(x,y)))<1e-7,
+                '安装位姿含镜像、缩放或非正交基')
+        return m[3::4],x+y+z
+
+    expected={tuple(r['path']):matrix(r) for r in source['instances']}
+    for row in actual['instances']:
+        path=tuple(row['path'])
+        p,r=matrix(row)
+        point,axes=expected[path]
+        require(math.dist(p,point)<=dp and all(abs(a-b)<=dr for a,b in zip(r,axes)),
+                '安装位姿与来源不符 '+ '/'.join(path))
+
+
+def inspect_structure(row,data):
+    require(digest_ok(data['source'].get('sha256')) and digest_ok(row.get('evidence_sha256')),
+            '缺少装配与复核摘要')
+    source,actual=row.get('source_tree'),row.get('read_tree')
+    require(isinstance(source,dict) and isinstance(actual,dict)
+            and source.get('sha256')==actual.get('sha256')==data['source']['sha256']
+            and digest_ok(row.get('reference_sha256')) and row['reference_sha256']!=row['evidence_sha256'],
+            '装配源树与读回树缺独立证据或跨版本')
+    for tree in (source,actual):
+        require(tree.get('model',data['model'])==data['model'],'装配树机型不一致')
+    for key in ('groups','definitions','instances','definition_solids','installed_solids'):
+        require(type(row.get(key)) is int and row[key]>0,'结构计数无效 '+key)
+    require(structure_index(source,row)==structure_index(actual,row),
+            '装配实例、产品、父级、定义复用或内部实体数改变')
+    if 'coordinates' in row or any('location' in t for tree in (source,actual) for t in tree['instances']):
+        compare_placements(source,actual,row.get('coordinates'))
 
 
 def safe(path, directory=False):
@@ -498,4 +730,3 @@ def main():
 
 if __name__=='__main__':
     sys.exit(main())
-
