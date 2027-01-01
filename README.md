@@ -34,6 +34,35 @@ python3 -I -X utf8 -B agent.py show b601.J1.out.01.bottom
 
 读数相符时返回 `None`，冲突时抛出 `Unavailable`。调用方需先验证来源、摘要、版本与字段完整性。检查结果只覆盖给定读数，未采样区间、真实运动、承载和制造可行性仍需另行验证。
 
+### 按复核范围检查测量记录
+
+在仓库根目录用 `python3 -IB -m unittest discover -s tests -v` 运行离线测试。下面的 Python 示例用[合成装配记录](tests/test_quality_graph.py)演示如何从多个工况中找出抗倾覆力矩余量最小的一项。
+
+```python
+import sys
+sys.path.insert(0, "tests")
+from test_quality_graph import agent, engineering_fixture
+
+packet = engineering_fixture("assembly")
+result = agent.inspect_measurements(packet, joints=["joint-A"])
+print(result["checked"])
+print(result["limiting_case"], result["min_edge_margin_nm"])
+print(result["load_certified"])
+```
+
+自行提供记录时，用 `agent.read_measurements(text)` 解析 JSON，避免重复键覆盖读数或非有限数混入计算。填入 `model`、`revision` 和 `scope`，在 `source` 中注明同一模型、修订、来源类型、毫米单位和摘要。实例文件使用相对路径。关节名清单应独立提供，避免直接照抄待核记录。可选的 `known_sources` 将已核实的摘要映射到模型名，只能发现已收录来源的归属冲突。原件和读数的真实性仍需调用方核实。
+
+| 范围 | 复核方法 |
+| --- | --- |
+| [图形点选](tests/test_graphic_claims.py) `graphics` | 首次点选和重新打开后都按实例核对实际选中编号。按申报层级另查局部包围盒或三角面摘要。面数相等仍可能选错零件。 |
+| [装配树](tests/test_native_index.py) `structure`、`mount` | 另附原生文件清单时，将零件定义数和安装实例数分开比。复用同一文件时按安装位置展开。再用 `mount` 逐孔对比轴线和孔段，防止孔数相符但配对错误。 |
+| [草图与关节](tests/test_quality_graph.py) `sketch`、`joint` | 草图核对闭合轮廓，区分盲切起点偏置和切除方向。关节复核逐项比较特征、截面、螺钉余量、重开后的配合和运动读数。 |
+| [端面与工具坐标](tests/test_wrist_interface.py) `interface` | 核对坐标原点、各轴方向和端面孔口。工具坐标系无需实体。两实体公共体积为零时，仍需额外读数区分相切与分离。 |
+| [绳路](tests/test_cable_route.py) `cable` | 逐段查走线和弯曲余量。静态记录只能说明给定姿态，运动采样另查。 |
+| [整机工况](tests/test_loading.py) `assembly` | 先查驱动清单和装配读数，再逐工况复算水平支承面上的力矩和接触压力余量。绳驱按各股方向计算输出力矩，并与各自工作限值比较。 |
+
+`checked` 仅列出本次覆盖的检查。记录冲突会抛出 `agent.Unavailable`，可按消息中的阶段查找缺项。以上函数不打开模型，文件清单本身不能证明已重开。示例中的 `load_certified` 始终为 `False`，这些算术检查无法证明真实承载能力、连续运动安全或制造可行性。
+
 ### 自动加载与恢复
 
 每次启动都会校验并加载决策树、案例库、检索索引和四份技能。缺项从 [本地恢复包](arm_agent/seed.zip) 补齐。手动修改的文件会保留，程序改用校验通过的内存副本并报告冲突。在 `arm_agent/settings.json` 中配置 `{"disabled_skills":["sw-motion"]}` 可禁用指定技能。缺少可信来源或所需技能被禁用时，相关任务会停止。
